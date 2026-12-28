@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>MotionSaku</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@400;600;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<header class="top">
+  <h1>Motion<b>Saku</b></h1>
+  <span id="status" class="pill">siap</span>
+  <span class="grow"></span>
+  <button id="btnHome" hidden>Project baru</button>
+</header>
+
+<section id="home" class="home">
+  <h2>Tempel link TikTok.<br>Sisanya otomatis.</h2>
+  <form id="homeForm">
+    <input id="homeUrl" type="url" required placeholder="https://www.tiktok.com/@…/video/…" autocomplete="off">
+    <button class="pri" type="submit">Mulai</button>
+  </form>
+  <p class="hint">Link share Alight Motion langsung juga bisa.</p>
+  <ol id="steps" class="steps" hidden></ol>
+  <p id="homeErr" class="bad" role="alert"></p>
+</section>
+
+<main id="editor" class="editor" hidden>
+  <section class="stagecol">
+    <div class="stagewrap"><div id="stage"></div><p id="empty" class="empty"></p></div>
+    <div class="transport">
+      <button id="tPlay">Play</button><button id="tPause">Pause</button>
+      <input id="tSeek" type="range" min="0" max="1000" value="0" aria-label="Posisi waktu">
+      <span id="tTime" class="mono">0 / 0</span>
+    </div>
+    <div class="transport">
+      <label class="q">Preview <select id="tRes" aria-label="Kualitas preview"><option value="144">144p</option><option value="240">240p</option><option value="360" selected>360p</option><option value="480">480p</option><option value="720">720p</option><option value="1080">1080p</option></select></label>
+      <button id="tMute">Mute</button>
+      <button id="tFrame">Simpan PNG</button>
+      <button id="tVideo" class="pri">Simpan video</button>
+      <progress id="vP" value="0" max="100" hidden></progress>
+    </div>
+    <input id="tVol" type="range" min="0" max="1" step="0.05" value="1" hidden>
+  </section>
+  <aside class="panel">
+    <div class="seg" role="tablist" id="seg">
+      <button role="tab" data-p="slots" aria-selected="true">Foto <i id="nSlots"></i></button>
+      <button role="tab" data-p="texts" aria-selected="false">Teks <i id="nTexts"></i></button>
+      <button role="tab" data-p="others" aria-selected="false">Layer <i id="nOthers"></i></button>
+    </div>
+    <div class="pane" id="p-slots"><p class="hint">Ketuk foto untuk menggantinya. Gambar yang tampil adalah foto asli dari project.</p><div id="slots" class="grid"></div>
+      <details id="assetsWrap" class="others" hidden><summary>Aset bawaan preset <i id="nAssets"></i></summary><div id="assets" class="grid"></div></details></div>
+    <div class="pane" id="p-texts" hidden><div id="texts"></div></div>
+    <div class="pane" id="p-others" hidden>
+      <div class="row"><input id="lyQ" type="search" placeholder="Cari layer…" aria-label="Cari layer"><button id="lyOff">Matikan semua</button><button id="lyOn">Nyalakan semua</button></div>
+      <div id="others"></div>
+    </div>
+  </aside>
+</main>
+<dialog id="pick" aria-labelledby="pickTitle">
+  <h3 id="pickTitle">Pilih bagian</h3>
+  <div id="pickList"></div>
+  <button id="pickCancel" type="button">Batal</button>
+</dialog>
+<div id="toast" role="status"></div>
+<pre id="log" hidden></pre>
+<script src="config.js"></script>
+<script src="https://am.zervida.my.id/cdn/am-runtime.js"></script>
+<script src="js/util.js"></script>
+<script src="js/api.js"></script>
+<script src="js/engine.js"></script>
+<script src="js/auto.js"></script>
+<script src="js/editor.js"></script>
+<script src="js/main.js"></script>
+</body>
+</html>

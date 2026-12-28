@@ -5,7 +5,37 @@ import { extname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const ROOT = fileURLToPath(new URL('.', import.meta.url));
-const UP = 'https://am.zervida.my.id';
+const UP = process.env.UPSTREAM || 'https://am.zervida.my.id';
+const UP_TIMEOUT_MS = 30000;
+
+const sendError = (res, status, message) => {
+  if (res.headersSent) return res.destroy(); // header sudah terkirim: cukup putus, jangan crash
+  res.writeHead(status, { 'Content-Type': 'application/json' });
+  res.end(JSON.stringify({ error: message }));
+};
+
+// Ambil dari upstream dengan batas waktu; request yang aman diulang dicoba 2x.
+async function fetchUpstream(path, init, signal, retryable) {
+  for (let attempt = 1; ; attempt++) {
+    const timeout = new AbortController();
+    const timer = setTimeout(() => timeout.abort(new Error(`timeout ${UP_TIMEOUT_MS} ms`)), UP_TIMEOUT_MS);
+    const relay = () => timeout.abort(signal.reason);
+    signal.addEventListener('abort', relay, { once: true });
+    try {
+      const r = await fetch(UP + path, { ...init, signal: timeout.signal });
+      if (r.status >= 500) console.error(`[upstream] ${r.status} ${path} (percobaan ${attempt})`);
+      if (![502, 503, 504].includes(r.status) || !retryable || attempt >= 2) return r;
+      await r.body?.cancel();
+    } catch (e) {
+      const cause = e.cause?.code || e.cause?.message || e.message;
+      console.error(`[upstream] gagal ${path}: ${cause} (percobaan ${attempt})`);
+      if (signal.aborted || !retryable || attempt >= 2) throw new Error(`Upstream tidak terjangkau: ${cause}`);
+    } finally {
+      clearTimeout(timer); // stream SSE tidak ikut terpotong timeout
+    }
+    await new Promise(done => setTimeout(done, 800));
+  }
+}
 const PORT = Number(process.env.PORT) || 5173;
 const MIME = { '.html': 'text/html', '.css': 'text/css', '.js': 'text/javascript', '.json': 'application/json', '.svg': 'image/svg+xml' };
 
@@ -61,11 +91,13 @@ http.createServer(async (req, res) => {
     }
     if (req.url.startsWith('/api/')) {
       const chunks = []; for await (const c of req) chunks.push(c);
-      const headers = { 'content-type': req.headers['content-type'] || '' };
+      const headers = { 'content-type': req.headers['content-type'] || '', 'accept-encoding': 'identity' };
+      for (const h of ['user-agent', 'accept-language']) if (req.headers[h]) headers[h] = req.headers[h];
       if (req.headers.accept) headers.accept = req.headers.accept;
       const ac = new AbortController(); res.on('close', () => ac.abort());
       if (req.headers.range) headers.range = req.headers.range;
-      const r = await fetch(UP + req.url, { method: req.method, headers, body: chunks.length ? Buffer.concat(chunks) : undefined, signal: ac.signal });
+      const retryable = req.method === 'GET' || req.url.startsWith('/api/preset-finder/search');
+      const r = await fetchUpstream(req.url, { method: req.method, headers, body: chunks.length ? Buffer.concat(chunks) : undefined }, ac.signal, retryable);
       if (r.status >= 400 && req.url.startsWith('/api/font?')) {
         const f = parseFontReq(new URL(req.url, 'http://x')); const hit = f.name && await googleFont(f.name, f.weight, f.italic);
         if (hit) { res.writeHead(200, { 'Content-Type': hit.type }); return res.end(hit.buf); }
@@ -76,8 +108,12 @@ http.createServer(async (req, res) => {
         return res.end();
       }
       const out = {}; for (const h of ['content-type', 'content-range', 'accept-ranges', 'content-length', 'retry-after', 'content-disposition']) if (r.headers.get(h)) out[h] = r.headers.get(h);
+      const body = Buffer.from(await r.arrayBuffer()); // baca dulu, baru kirim header
+      if (req.method !== 'HEAD') out['content-length'] = body.length; // panjang asli setelah dekompresi
+      if (r.status >= 500 && !(out['content-type'] || '').includes('json'))
+        return sendError(res, r.status, `Server pusat (${new URL(UP).host}) membalas ${r.status}`);
       res.writeHead(r.status, out);
-      return res.end(Buffer.from(await r.arrayBuffer()));
+      return res.end(body);
     }
     let rel = decodeURIComponent(new URL(req.url, 'http://x').pathname);
     if (rel.endsWith('/')) rel += 'index.html';
@@ -85,5 +121,5 @@ http.createServer(async (req, res) => {
     if (!file.startsWith(resolve(ROOT))) { res.writeHead(403); return res.end(); }
     res.setHeader('Content-Type', MIME[extname(file)] || 'application/octet-stream');
     res.end(await readFile(file));
-  } catch (e) { res.writeHead(e.code === 'ENOENT' || e.code === 'EISDIR' ? 404 : 502, { 'Content-Type': 'text/plain' }); res.end(String(e.message)); }
+  } catch (e) { sendError(res, e.code === 'ENOENT' || e.code === 'EISDIR' ? 404 : 502, e.message); }
 }).listen(PORT, () => console.log(`MotionSaku → http://localhost:${PORT}`));
